@@ -100,7 +100,7 @@ module protocol_core (
         l_delay = c_delay; l_wait = c_wait; l_pol = c_pol;
         l_pin = c_pin; l_next = c_next;
         take = 1'b0; lvl = 1'b0; match = 1'b0; still = 1'b0;
-        idx = 6'd0; n = 5'd0;
+        idx = 6'd0; n = 5'd0; i = 0;                  // default: kills the i-latch (loop var must be fully driven)
 
         if (tick) begin
             n_cnt = cnt + 16'd1;
