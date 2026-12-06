@@ -1,0 +1,40 @@
+name: sim
+on: [push, workflow_dispatch]
+
+jobs:
+  lint:
+    name: Lint — zero latches
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Yosys latch gate
+        run: |
+          pip install yowasp-yosys
+          yowasp-yosys -q -p 'read_verilog src/project.v; hierarchy -top tt_um_example; proc' -l yosys.log || true
+          ! grep -E '^Latch inferred' yosys.log
+          yowasp-yosys -q -p 'read_verilog src/project.v; synth -top tt_um_example; select -assert-none t:$_DLATCH_* t:$_DLATCHSR_*' -l yosys_synth.log
+
+  rtl-tests:
+    name: RTL — lockstep + UART
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install iverilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Compile lockstep simulator
+        run: iverilog -g2005 -o /tmp/ls_sim src/project.v tb/tb_lockstep.v
+      - name: Random lockstep regression (20 programs x 3000 ticks)
+        run: python3 tools/gen_lockstep.py 20 3000
+      - name: UART end-to-end with hardware monitor
+        run: |
+          iverilog -g2005 -o /tmp/uart_sim src/project.v tb/tb_core_uart.v tb/uart_rx_monitor.v
+          vvp /tmp/uart_sim 2>/dev/null | tee uart_tb.log
+          grep -q "PASS: 4 bytes" uart_tb.log
+      - name: Assembler + golden model sanity
+        run: |
+          python3 tools/asm.py programs/uart_tx.txt
+          python3 tools/model.py programs/uart_tx.hex
